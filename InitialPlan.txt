@@ -1,0 +1,49 @@
+# Machine Learning tool to decompose inclusive cross section
+
+## Scenario
+In electron-nucleus scattering, I have an ensemble of 50 neural networks that take 5 input values, namely, beam-energy (in GeV) / 20.0, outgoing lepton angle (in radians), energy-transfer (in GeV) / 20.0, cosine(outgoing lepton-angle), and Q2 (square of 4-momentum transfer) in GeV / 100.0. The network provides an output double-differential cross section in $d^2\sigma/d\omega d\Omega$, which, when multiplied by a kinematic factor f, gives the inclusive cross section $d^2\sigma d\omega d\Omega$. 
+
+Now in NuWro, I have a model for quasi-elastic interaction and single-pion production. We don't have a model for the meson-exchange current model. 
+
+In an ideal scenario, if I have a meson-exchange current model, I could decompose the neural network prediction into different interaction channels as follows
+
+$$ d^2\sigma / d\omega d\Omega _{QE DNN} = x_{QE} * d^2\sigma / d\omega d\Omega _{DNN} $$
+$$ d^2\sigma / d\omega d\Omega _{MEC DNN} = x_{MEC} * d^2\sigma / d\omega d\Omega _{DNN} $$
+$$ d^2\sigma / d\omega d\Omega _{SPP DNN} = x_{SPP} * d^2\sigma / d\omega d\Omega _{DNN} $$
+
+where $x_{QE}, x_{MEC}, \text{and} x_{SPP}$ are the fractional contributions of QE, MEC, and SPP to the total cross section, i.e
+$x_{QE}+x_{MEC}+x_{SPP}=1$.
+
+To decompose the neural network prediction, I use an empirical fit (non-linear polynomial fit) from somebody else (P. Bosted & M. Christy), which has a fit to the inclusive electron-nucleus scattering cross section and decomposition into different channels. However, when it comes to the cross-section contribution, the QE and SPP models are inferior to the one we have in NuWro. 
+
+To have a QE model (inclusive part) that is similar to QE SF of NuWro I follow the following method:
+
+In P.Bosed M. Christy fit I define a new quantite, called as ''QElike'' 
+
+$$ d^2\sigma / d\omega d\Omega _{QElike} = d^2\sigma / d\omega d\Omega _{QE}^{Bosted} + d^\sigma / d\omega d\Omega _{MEC}^{Bosted}$$ 
+
+The quantity $d^2\sigma / d\omega d\Omega _{QElike}$ mostly envelop the $d^2\sigma / d\omega d\Omega _{QE SF NuWro}$. So we define the MEC model as 
+
+$$
+d^2\sigma / d\omega d\Omega _{MEC} = \begin{eqnarray}{cc}
+0 & \text{Before quasielatic peak} \\
+d^2\sigma / d\omega d\Omega _{QElike} - scaled_factor_at_peak \cdot d^2\sigma / d\omega d\Omega & \text{After quasielastic peak} \\
+\end{eqnarray} 
+$$
+
+where before quasielastic we scale QE SF nuwro to QElike, and after peak we scale QE SF nuwro by a scale factor computed at the peak (for continuity) i.e ''scaled_factor_at_peak'' is 
+
+$$ \text{scaled_factor_at_peak} = \frac{d^2\sigma / d\omega d\Omega _{QElike at QElike peak}}{d^2\sigma / d\omega d\Omega _{QE SF at QElike peak}}$$
+
+In this way, we have three values for three different cross-sections and three fractions, using  which I can decompose DNN.
+
+## Objective
+
+Now the goal is to construct a neural network (unsupervised) that takes 6 inputs: beam-energy (in GeV) / 20.0, outgoing lepton angle (in radians), energy-transfer (in GeV) / 20.0, cosine(outgoing lepton-angle), and Q2 (square of 4-momentum transfer) in GeV / 100.0, and the differential cross section which I obtain from my previous neural network and should gives three values as output which are the fractional contribution of QE, MEC, and SPP. The network should be initially trained on the fractions I provide by my method; however, it should improve it (and become independent/different from P. Bosted and M. Christy model).
+
+
+## Task
+- Propose a plan (complete production line plan) to make a neural network for the above work.
+- Propose an architecture of the neural network. If you need the architecture of my previous neural network that provides the inclusive cross-section, ask me.
+- Propose a loss function to train this network.
+- Propose what methods I could use to get a decomposition of an inclusive cross section in which the contribution of QE should be similar to QE SF of NuWro.

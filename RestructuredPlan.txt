@@ -1,0 +1,71 @@
+\section{Overview}
+The goal of this project is to construct a Physics-Informed Neural Network (PINN) to decompose an inclusive electron-nucleus scattering cross-section ($\sigma_{DNN}$) into three interaction channels: Quasi-Elastic (QE), Meson-Exchange Current (MEC), and Single-Pion Production (SPP). The network must respect physical constraints while bridging the gap between data-driven DNN ensembles and theoretical NuWro Spectral Function (SF) models.
+
+\section{Mathematical Framework}
+\subsection{Input and Output}
+The network $\mathcal{N}$ maps a 6-dimensional input vector $\mathbf{v}$ to a 3-dimensional fractional vector $\mathbf{x}$:
+\begin{equation}
+    \mathcal{N}(\mathbf{v}) \rightarrow [x_{QE}, x_{MEC}, x_{SPP}]
+\end{equation}
+where $\mathbf{v} = [E_{beam}/20, \theta, \omega/20, \cos\theta, Q^2/100, \mu_{\sigma}]$. 
+
+\subsection{Physical Constraints}
+To ensure physical consistency, the output layer utilizes a \textbf{Softmax} activation function, enforcing:
+\begin{equation}
+    \sum_{i \in \{QE, MEC, SPP\}} x_i = 1.0, \quad \text{and} \quad 0 \le x_i \le 1
+\end{equation}
+The decomposed cross-sections are recovered via:
+\begin{equation}
+    \sigma_{i}^{pred} = x_{i} \cdot \mu_{\sigma}
+\end{equation}
+
+\section{Loss Function Strategy}
+The training utilizes a composite loss function to handle the scenario where the NuWro target $\sigma_{QE}^{NuWro}$ overshoots the DNN mean $\mu_{\sigma}$ but remains within the uncertainty band $\sigma_{std}$.
+
+\subsection{Dead-Zone Physics Loss}
+We define an $\epsilon$-insensitive loss (Dead-Zone) where the tolerance is dynamically set by the ensemble standard deviation:
+\begin{equation}
+    \mathcal{L}_{NuWro} = \frac{1}{N} \sum \max(0, |x_{QE} \cdot \mu_{\sigma} - \sigma_{QE}^{NuWro}| - \alpha \sigma_{std})^2
+\end{equation}
+where $\alpha$ is a tuning parameter (typically $1.0$). If the NuWro target lies within the uncertainty band of the inclusive DNN, the gradient becomes zero, preventing unphysical weight updates.
+
+\subsection{Total Loss}
+The final objective function is:
+\begin{equation}
+    \mathcal{L}_{total} = \lambda_{1}\mathcal{L}_{Heur} + \lambda_{2}\mathcal{L}_{NuWro} + \lambda_{3}\mathcal{L}_{Smooth}
+\end{equation}
+
+\section{Architecture Proposal}
+\begin{itemize}
+    \item \textbf{Type:} Multi-Layer Perceptron (MLP).
+    \item \textbf{Input Layer:} 6 nodes (Kinematics + $\mu_{\sigma}$).
+    \item \textbf{Hidden Layers:} 3 layers with 128 units each, utilizing \textbf{Mish} or \textbf{ReLU} activation.
+    \item \textbf{Output Layer:} 3 units with \textbf{Softmax} activation.
+\end{itemize}
+
+\section{Implementation Roadmap}
+\begin{enumerate}
+    \item \textbf{Phase 1 (Data Prep):} Generate training triplets $(\mathbf{v}, \mu_{\sigma}, \sigma_{std})$. Calculate initial heuristic fractions using the Bosted-Christy fit, capping $x_{QE}=1.0$ if $\sigma_{QE}^{NuWro} > \mu_{\sigma}$.
+    \item \textbf{Phase 2 (Anchor Training):} Perform supervised pre-training on the heuristic fractions to establish a baseline for peak locations.
+    \item \textbf{Phase 3 (Physics Refinement):} Introduce the Dead-Zone loss. Gradually decay $\lambda_{1} \to 0$ while increasing $\lambda_{2} \to 1$.
+    \item \textbf{Phase 4 (Validation):} Verify the MEC contribution smoothly fills the "dip" between QE and SPP without discontinuities.
+\end{enumerate}
+
+\section{Project Structure}
+.
+├── data/
+│   └── processed_samples.csv  # Kinematics, DNN mean/std, NuWro targets
+├── models/
+│   ├── decomposer_net.py      # MLP Architecture with Softmax
+│   └── ensemble_wrapper.py    # Utility to handle the 50-DNN inclusive model
+├── trainer/
+│   ├── loss_functions.py      # Physics-Informed & Dead-Zone Loss
+│   └── curriculum.py          # Phase-based training logic
+├── train.py                   # Main entry point
+└── config.yaml                # Hyperparameters (lambda weights, learning rates)
+
+\section{Validation step}
+Step,Method, Objective
+1. Global, 2D χ2 Heatmap, Scan the whole Q2−ω plane to find where the total sum ∑σi​ deviates most from σDNN​.
+2. Targeted, 1D ω-Slices, "Take slices through the ""hottest"" spots of the heatmap to see how the decomposition is failing (e.g., is MEC too high? Is SPP starting too early?)."
+3. Stress Test, Uncertainty Overlay, "Take 1D slices specifically where σQENuWro​ overshoots σDNN​ to verify the "Dead-Zone" loss is behaving gracefully."

@@ -1,0 +1,36 @@
+paths:
+  data_csv: data/processed_samples.csv
+  outputs_dir: outputs
+
+model:
+  input_dim: 6
+  hidden_units: 128
+  hidden_layers: 3
+  activation: mish
+  output_dim: 3
+
+training:
+  learning_rate: 0.001
+  batch_size: 128
+  epochs: 150
+  val_fraction: 0.2
+  seed: 42
+  early_stopping_patience: 20
+  early_stopping_min_delta: 1.0e-6
+
+loss:
+  alpha: 1.0
+
+curriculum:
+  phase2_start: 0
+  phase3_start: 30
+  phase4_start: 120
+  lambda1_phase2: 1.0
+  lambda2_phase2: 0.1
+  lambda3_phase2: 0.05
+  lambda1_phase3_end: 0.0
+  lambda2_phase3_end: 1.0
+  lambda3_phase3_end: 0.05
+  lambda1_phase4: 0.0
+  lambda2_phase4: 1.0
+  lambda3_phase4: 0.05
