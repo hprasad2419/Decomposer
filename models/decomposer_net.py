@@ -44,6 +44,48 @@ def build_decomposer(config: DecomposerConfig) -> tf.keras.Model:
     return tf.keras.Model(inputs=inputs, outputs=outputs, name="decomposer_net")
 
 
+def build_dirichlet_decomposer(config: DecomposerConfig) -> tf.keras.Model:
+    """Build MLP that outputs Dirichlet concentration parameters (alpha)."""
+    activation = _resolve_activation(config.activation)
+    inputs = tf.keras.Input(shape=(config.input_dim,), name="kinematic_features")
+    x = inputs
+    for idx in range(config.hidden_layers):
+        x = tf.keras.layers.Dense(
+            config.hidden_units,
+            activation=activation,
+            name=f"hidden_{idx + 1}",
+        )(x)
+
+    # Output raw (unconstrained) values, then transform to alpha>0 with softplus.
+    alpha_raw = tf.keras.layers.Dense(
+        config.output_dim,
+        activation="linear",
+        name="alpha_raw",
+    )(x)
+    alpha = tf.keras.layers.Lambda(
+        lambda t: tf.nn.softplus(t) + 1.0,
+        name="dirichlet_alpha",
+    )(alpha_raw)
+    return tf.keras.Model(inputs=inputs, outputs=alpha, name="dirichlet_decomposer_net")
+
+
+def expected_fractions_from_alpha(alpha: tf.Tensor, eps: float = 1e-8) -> tf.Tensor:
+    """Convert Dirichlet concentration parameters to expected channel fractions."""
+    alpha = tf.convert_to_tensor(alpha)
+    alpha0 = tf.reduce_sum(alpha, axis=-1, keepdims=True)
+    return alpha / tf.maximum(alpha0, eps)
+
+
+def dirichlet_variance(alpha: tf.Tensor, eps: float = 1e-8) -> tf.Tensor:
+    """Per-component variance of Dirichlet-distributed fractions."""
+    alpha = tf.convert_to_tensor(alpha)
+    alpha0 = tf.reduce_sum(alpha, axis=-1, keepdims=True)
+    alpha0_safe = tf.maximum(alpha0, eps)
+    return (alpha * (alpha0_safe - alpha)) / (
+        tf.square(alpha0_safe) * tf.maximum(alpha0_safe + 1.0, eps)
+    )
+
+
 def recover_channel_cross_sections(
     fractions: tf.Tensor, mu_sigma: tf.Tensor
 ) -> tf.Tensor:

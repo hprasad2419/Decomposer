@@ -8,6 +8,10 @@ model:
   hidden_layers: 3
   activation: mish
   output_dim: 3
+  # "softmax" preserves the original deterministic fractions model.
+  # "dirichlet" outputs Dirichlet concentration parameters (alpha) and trains with
+  # expected fractions + Bayesian losses.
+  output_mode: softmax
 
 training:
   learning_rate: 0.001
@@ -17,9 +21,28 @@ training:
   seed: 42
   early_stopping_patience: 20
   early_stopping_min_delta: 1.0e-6
+  # Optional second-stage training with per-sample reweighting from QE residuals.
+  enable_iterative_refinement: false
+  iter_refine_epochs: 30
+  iter_refine_lr: 0.0005
+  iter_refine_patience: 8
+  iter_refine_k: 2.0
+  iter_refine_wmax: 5.0
 
 loss:
   alpha: 1.0
+  # Overshoot handling: overshoot_strength = sigmoid((R_QE-1)/overshoot_tau)
+  overshoot_tau: 0.2
+  lambda_overshoot_qe: 1.0
+  lambda_overshoot_channels: 1.0
+  # Extra suppression of MEC/SPP only when (R_QE>1) AND (omega < omega_peak).
+  lambda_mec_spp_suppress: 0.5
+  # Peak mask: before_peak_strength = sigmoid((omega_peak-omega)/peak_mask_tau)
+  peak_mask_tau: 1.0
+
+  # Bayesian/Dirichlet-specific losses (used only when model.output_mode="dirichlet").
+  dirichlet_prior_c: 50.0
+  lambda_entropy: 0.01
 
 curriculum:
   phase2_start: 0
@@ -34,3 +57,9 @@ curriculum:
   lambda1_phase4: 0.0
   lambda2_phase4: 1.0
   lambda3_phase4: 0.05
+
+# QE peak (omega) estimation hyperparameters, used for conditional MEC/SPP suppression.
+omega_peak:
+  window_length: 11
+  polyorder: 2
+  min_group_size: 5
